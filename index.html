@@ -693,6 +693,7 @@ function gradeOverlays(ctx) {
   ctx.restore();
 }
 function drawGalaxy(ctx, dt) {
+  if (view.w < 1 || view.h < 1) return;   /* window has no size yet (loaded hidden): skip, frame() re-lays out once it does */
   const build = ease(0, 0.55, view.t), speed = cfg.freeze ? 0 : cfg.pulseSpeed, vdt = dt * speed;
   vortexPulse.depth = cfg.pulseDepth;
   if (!cfg.enabled) {
@@ -721,7 +722,11 @@ function drawGalaxy(ctx, dt) {
       dbuf.off = document.createElement("canvas"); dbuf.off.width = dw; dbuf.off.height = dh;
     }
     const ox = dbuf.off.getContext("2d", { willReadFrequently: true });
-    drawVortexBg(ox, dw, dh, dbuf.lastDither < 0 ? 0 : (now - dbuf.lastDither) * speed, build, view.yaw);
+    /* Draw the galaxy at full view size, scaled down into the dither canvas, so its shape and scale
+       don't depend on pixel size (the vortex's internal 320×200 minimum used to distort small canvases) */
+    ox.setTransform(1 / px, 0, 0, 1 / px, 0, 0);
+    drawVortexBg(ox, view.w, view.h, dbuf.lastDither < 0 ? 0 : (now - dbuf.lastDither) * speed, build, view.yaw);
+    ox.setTransform(1, 0, 0, 1, 0, 0);
     const img = ox.getImageData(0, 0, dw, dh);
     const t0 = performance.now();
     ditherImage(img, levels);
