@@ -1,6 +1,6 @@
 # Insertion
 
-The start-mode screen for the transition sequence. The player picks how to go into the simulation: **Alone**, **Strangers** or **Friends**.
+The start-mode screen for the transition sequence. The player picks how to go into the simulation: **Alone**, **Strangers** or **Join code** (join participants who shared a code).
 
 It is a single static page: the Menu stage's galaxy vortex, dithered, with a reticle on one insertion point and the three modes beside it. Hovering a mode previews it on the map.
 

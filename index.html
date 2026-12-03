@@ -47,7 +47,7 @@
   }
   .callout {
     position: absolute; left: 0; top: 0;
-    width: max-content; max-width: 260px;
+    width: max-content; max-width: 300px;
     pointer-events: auto;
     text-shadow: 0 0 10px rgba(0, 0, 0, .95), 0 0 2px rgba(0, 0, 0, .9);
     transition: opacity .3s ease;
@@ -164,7 +164,7 @@
 const MODES = [
   { id: "alone",     title: "Alone",     desc: "Go in by yourself." },
   { id: "strangers", title: "Strangers", desc: "Go in with random participants." },
-  { id: "friends",   title: "Friends",   desc: "Go in with invited participants." },
+  { id: "friends",   title: "Join code", desc: "Join participants using a code they shared." },   /* joins only; the code comes from whoever is already in */
 ];
 /* All three modes insert at one point: the real system nearest this spot, just off the core */
 const SPOT = [0.47, 0.55];
