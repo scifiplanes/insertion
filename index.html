@@ -28,13 +28,11 @@
     border-bottom: 1px solid rgba(239, 230, 208, .12);
   }
   .feed {
-    display: block; margin-top: 10px;
+    display: block; margin-top: 10px; margin-right: -1.8px;   /* cancel trailing letter-spacing so the title rule ends on the last glyph */
     font-family: var(--disket); font-size: 9px; letter-spacing: 1.8px; text-transform: uppercase;
     color: var(--mute);
   }
   .feed b { font-weight: 400; color: var(--amber); }
-  .feed .blink { animation: blink 1.6s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
 
   /* Mode list, set straight onto the map beside the insertion point */
   #callouts { position: fixed; inset: 0; pointer-events: none; }
@@ -130,7 +128,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .callout .pick, .listhead { animation: none; opacity: 1; }
-    .feed .blink { animation: none; }
   }
 </style>
 </head>
@@ -139,7 +136,7 @@
 
   <header class="chrome">
     <div class="menu-title">Insertion</div>
-    <div class="feed">Assembly Foundation · external feed<b></b><span class="blink"> _</span></div>
+    <div class="feed">Assembly Foundation · external feed<b></b></div>
   </header>
 
   <div id="callouts"><div class="listhead">Insertion point</div></div>
