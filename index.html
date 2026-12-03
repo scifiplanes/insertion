@@ -47,7 +47,7 @@
   }
   .callout {
     position: absolute; left: 0; top: 0;
-    width: max-content; max-width: 300px;
+    width: max-content; white-space: nowrap;   /* one line per title and description */
     pointer-events: auto;
     text-shadow: 0 0 10px rgba(0, 0, 0, .95), 0 0 2px rgba(0, 0, 0, .9);
     transition: opacity .3s ease;
@@ -477,7 +477,7 @@ const SCHEMA = [
 function placeList(x, y) {
   const left = x + cfg.listGap, gap = 30, hs = MODES.map((m) => m.el.offsetHeight);
   let top = y - (hs[0] + gap + titleMid(MODES[1].el));
-  const textW = Math.max(...MODES.map((m) => m.el.querySelector(".pick").offsetWidth));
+  const textW = Math.max(...MODES.map((m) => textWidth(m.el.querySelector(".pick"))));
   head.style.width = textW + "px";   /* the rule ends where the longest line ends */
   const headTop = Math.round(top - head.offsetHeight - 18);
   head.style.transform = `translate(${Math.round(left)}px, ${headTop}px)`;
@@ -492,6 +492,15 @@ function placeList(x, y) {
     top += hs[i] + gap;
   });
   return { rx: Math.round(left), ry: headTop + head.offsetHeight - 0.5, box: [left, headTop, right, top - gap] };
+}
+
+/* Width of the text actually rendered inside an element (union of its line boxes), independent of the box's own width */
+const textRange = document.createRange();
+function textWidth(el) {
+  textRange.selectNodeContents(el);
+  let l = Infinity, r = -Infinity;
+  for (const b of textRange.getClientRects()) { if (b.width > 0) { l = Math.min(l, b.left); r = Math.max(r, b.right); } }
+  return r > l ? Math.ceil(r - l) : el.offsetWidth;
 }
 
 /* Line from the reticle's top-right corner to the start of the "Insertion point" rule, drawn in as the list appears */
@@ -807,6 +816,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
   view.t = Math.min(1, view.t + dt / 2.6);
+  if (innerWidth !== view.w || innerHeight !== view.h) resize();   /* covers a page that loaded hidden at 0×0 */
   const ctx = view.ctx, a = ease(0.15, 0.6, view.t);
   drawGalaxy(ctx, dt);
   const x = galaxy.sx[spotIndex], y = galaxy.sy[spotIndex];
