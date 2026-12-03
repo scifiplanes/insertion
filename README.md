@@ -27,6 +27,7 @@ Open it with the **DBG** button (bottom right), the **D** key, or `?debug`.
 - **Tone:** gain, contrast, black point, noise and its speed
 - **Palette:** warm ramp, amber, ivory, custom three-stop ramp, or RGB per channel
 - **Grade:** post-dither exposure, contrast, saturation, hue, tint, opacity
+- **Grid:** square grid, dot grid and circle overlay, each with its own opacity, plus rows, margin, dot spacing and circle size and position
 - **Pixels / Animation / Reveal / Overlay:** pixel gap, pulse, coarse-to-fine reveal, line opacity, list placement and backing
 
 The panel's **Cost** line shows the time each dither pass takes.
