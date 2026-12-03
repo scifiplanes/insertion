@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insertion · Start modes</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root {
+    --ivory: rgb(239, 230, 208);
+    --mute: rgb(138, 132, 116);
+    --red: rgb(214, 69, 58);
+    --amber: rgb(212, 160, 90);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --disket: "Disket Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: #020202; color: var(--ivory); font-family: var(--mono); }
+
+  #map { position: fixed; inset: 0; display: block; }
+
+  /* Chrome — same as the Menu stage */
+  .chrome { position: fixed; top: 0; left: 0; padding: 20px 28px; pointer-events: none; }
+  .menu-title {
+    display: inline-block; width: 200px; padding-bottom: 12px;
+    font-family: var(--disket); font-size: 20px; letter-spacing: 4px; text-transform: uppercase;
+    border-bottom: 1px solid rgba(239, 230, 208, .12);
+  }
+  .feed {
+    display: block; margin-top: 10px;
+    font-family: var(--disket); font-size: 9px; letter-spacing: 1.8px; text-transform: uppercase;
+    color: var(--mute);
+  }
+  .feed b { font-weight: 400; color: var(--amber); }
+  .feed .blink { animation: blink 1.6s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Mode list, set straight onto the map beside the insertion point */
+  #callouts { position: fixed; inset: 0; pointer-events: none; }
+  .listhead {
+    position: absolute; left: 0; top: 0; width: max-content; visibility: hidden;   /* shown once placed */
+    padding-bottom: 8px; border-bottom: 1px solid rgba(239, 230, 208, .3);   /* same tone as the line to the point */
+    font-family: var(--disket); font-size: 9px; letter-spacing: 1.8px; text-transform: uppercase; color: var(--amber);
+    text-shadow: 0 0 10px rgba(0, 0, 0, .95);
+    opacity: 0; animation: calloutIn .6s ease-out .4s forwards;
+  }
+  .callout {
+    position: absolute; left: 0; top: 0;
+    width: max-content; max-width: 260px;
+    pointer-events: auto;
+    text-shadow: 0 0 10px rgba(0, 0, 0, .95), 0 0 2px rgba(0, 0, 0, .9);
+    transition: opacity .3s ease;
+  }
+  .callout .pick { opacity: 0; animation: calloutIn .6s ease-out var(--d, 0s) forwards; }
+  @keyframes calloutIn { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+
+  .pick { all: unset; display: block; cursor: pointer; }
+  .pick:focus-visible { outline: 1px dashed rgba(239, 230, 208, .5); outline-offset: 6px; }
+  .title {
+    display: block; margin-bottom: 6px;
+    font-family: var(--disket); font-size: 15px; letter-spacing: 1.8px; text-transform: uppercase;
+    transition: color .2s ease;
+  }
+  .desc {
+    display: block;
+    font-size: 11px; line-height: 1.5; color: rgba(239, 230, 208, .74);
+  }
+
+  .insert {
+    all: unset; cursor: pointer; display: inline-block; margin-top: 10px;
+    font-family: var(--disket); font-size: 11px; letter-spacing: 1.9px; text-transform: uppercase;
+    color: var(--red);
+    opacity: 0; visibility: hidden; transform: translateY(-3px);
+    transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s;
+  }
+  .insert::before { content: "[ "; }
+  .insert::after  { content: " ]"; }
+  .insert:hover, .insert:focus-visible { color: #ff6a5c; }
+  .insert:focus-visible { outline: 1px dashed var(--red); outline-offset: 4px; }
+
+  .callout.hot .title { color: #fff6e4; }
+  .callout.sel .title { color: var(--red); }
+  .callout.sel .insert {
+    opacity: 1; visibility: visible; transform: none;
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  body.has-sel .callout:not(.sel):not(.hot) { opacity: .42; }
+
+  /* Debug panel (DBG button bottom right, or the D key) — styled after the site's debug settings */
+  .debug {
+    position: fixed; z-index: 10; right: 12px; bottom: 12px;
+    display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px;
+    font-family: var(--disket); font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .debug-fab {
+    all: unset; cursor: pointer; width: 28px; height: 28px; text-align: center; line-height: 28px;
+    border: 1px solid #3a3a3a; background: rgba(0,0,0,.75); color: var(--mute); font-size: 9px; opacity: .55;
+  }
+  .debug-fab:hover { opacity: 1; color: var(--ivory); }
+  .debug.open .debug-fab { border-color: var(--red); color: var(--red); opacity: 1; }
+  .debug-settings {
+    display: none; width: 290px; padding: 10px 12px 12px; gap: 8px;
+    background: rgba(0,0,0,.92); border: 1px solid #444; color: rgba(239,230,208,.75);
+  }
+  .debug.open .debug-settings { display: grid; }
+  .debug-settings { max-height: calc(100vh - 64px); overflow-y: auto; }
+  #dbg-fields { display: grid; gap: 7px; }
+  .dbg-h:not(:first-child) { margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a2a2a; }
+  .debug-settings input[type="color"] { width: 100%; height: 16px; padding: 0; border: 1px solid #444; background: none; }
+  .debug-settings label.row.off { opacity: .35; }
+  .dbg-h { display: flex; justify-content: space-between; color: var(--ivory); margin-bottom: 2px; }
+  .dbg-h span { color: var(--mute); font-size: 9px; }
+  .debug-settings label.row { display: grid; grid-template-columns: 74px 1fr 38px; gap: 8px; align-items: center; color: var(--mute); }
+  .debug-settings input[type="range"] { width: 100%; accent-color: var(--red); height: 14px; margin: 0; }
+  .debug-settings .val { text-align: right; color: var(--amber); font-variant-numeric: tabular-nums; }
+  .debug-settings label.check { display: flex; align-items: center; gap: 8px; color: var(--mute); }
+  .debug-settings input[type="checkbox"] { accent-color: var(--red); margin: 0; }
+  .debug-settings select {
+    font: inherit; color: var(--ivory); background: #111; border: 1px solid #444; padding: 2px 4px;
+  }
+  .dbg-actions {
+    display: flex; gap: 6px; justify-content: flex-end; margin-top: 2px;
+    position: sticky; bottom: -12px; padding: 8px 0 2px; background: rgba(0,0,0,.96);   /* stays visible while the panel scrolls */
+  }
+  .dbg-actions button {
+    all: unset; cursor: pointer; white-space: nowrap; padding: 4px 8px; border: 1px solid #444; color: rgba(239,230,208,.8);
+  }
+  .dbg-actions button:hover { border-color: var(--ivory); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .callout .pick, .listhead { animation: none; opacity: 1; }
+    .feed .blink { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <canvas id="map" aria-label="Frontier simulation map"></canvas>
+
+  <header class="chrome">
+    <div class="menu-title">Insertion</div>
+    <div class="feed">Assembly Foundation · external feed<b></b><span class="blink"> _</span></div>
+  </header>
+
+  <div id="callouts"><div class="listhead">Insertion point</div></div>
+
+  <div class="debug" id="debug">
+    <button type="button" class="debug-fab" id="debug-fab" title="Dither settings (D)" aria-expanded="false">DBG</button>
+    <div class="debug-settings" id="debug-settings" aria-label="Screen settings">
+      <div class="dbg-h">Cost <span id="d-cost">—</span></div>
+      <div id="dbg-fields"></div>
+      <div class="dbg-actions">
+        <button type="button" id="d-replay">Replay</button>
+        <button type="button" id="d-copy">Copy</button>
+        <button type="button" id="d-reset">Reset</button>
+        <button type="button" id="d-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+<script src="fmap.js"></script>
+<script>
+/* ---------- Content ---------- */
+const MODES = [
+  { id: "alone",     title: "Alone",     desc: "Go in by yourself." },
+  { id: "strangers", title: "Strangers", desc: "Go in with random participants." },
+  { id: "friends",   title: "Friends",   desc: "Go in with invited participants." },
+];
+/* All three modes insert at one point: the real system nearest this spot, just off the core */
+const SPOT = [0.47, 0.55];
+
+/* ---------- Galaxy data (same normalisation as the Menu stage) ---------- */
+const galaxy = (() => {
+  const d = window.FMAP, n = d.x.length;
+  let mx = 0, my = 0, mz = 0;
+  for (let i = 0; i < n; i++) { mx += d.x[i]; my += d.y[i]; mz += d.z[i]; }
+  mx /= n; my /= n; mz /= n;
+  const rr = [];
+  for (let i = 0; i < n; i++) rr.push(Math.hypot(d.x[i] - mx, d.y[i] - my, d.z[i] - mz));
+  rr.sort((a, b) => a - b);
+  return { x: d.x, y: d.y, z: d.z, n, mx, my, mz, R: rr[Math.floor(n * 0.9)] || 1,
+           sx: new Float32Array(n), sy: new Float32Array(n) };
+})();
+
+/* ---------- Vortex background — ported verbatim from the Menu stage ---------- */
+let vortexTime = 0, vortexSprites = null, vortexClouds = null, vortexOff = null;
+const vortexPulse = { depth: 0.1 };   /* set from the debug panel */
+function bakeVortexBlob(r, g, b, a0) {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const x = c.getContext("2d");
+  const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, `rgba(${r},${g},${b},${a0})`);
+  gr.addColorStop(0.4, `rgba(${r},${g},${b},${a0 * 0.28})`);
+  gr.addColorStop(0.75, `rgba(${(r * 0.45)|0},${(g * 0.3)|0},${(b * 0.2)|0},${a0 * 0.06})`);
+  gr.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  return c;
+}
+function ensureVortexSprites() {
+  return vortexSprites ||= { dark: bakeVortexBlob(58, 30, 12, 0.9), mid: bakeVortexBlob(130, 68, 24, 0.7), hot: bakeVortexBlob(210, 120, 48, 0.5) };
+}
+function ensureVortexClouds() {
+  if (vortexClouds) return vortexClouds;
+  const clouds = [], N = 85;
+  for (let i = 0; i < N; i++) {
+    const arm = i % 5, u = i / N, r = 0.2 + Math.pow(u, 0.75) * 0.8;
+    const a = arm * (Math.PI * 2 / 5) + r * 3.15 + (Math.random() - 0.5) * 0.7;
+    const inward = Math.max(0, 1 - r);
+    clouds.push({ r, a, arm, elev: (Math.random() - 0.5) * (0.09 + r * 0.15), size: 40 + Math.random() * 80,
+      seed: Math.random() * 6.28, depth: r, stretch: 0.5 + Math.random() * 0.35,
+      tier: inward > 0.58 ? 2 : inward > 0.32 ? 1 : 0 });
+  }
+  clouds.sort((p, q) => q.depth - p.depth);
+  return vortexClouds = clouds;
+}
+function ensureVortexOff(w, h) {
+  const W = Math.max(320, Math.round(w * 0.5)), H = Math.max(200, Math.round(h * 0.5));
+  if (vortexOff && vortexOff.W === W && vortexOff.H === H) return vortexOff;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  return vortexOff = { c, x: c.getContext("2d"), W, H };
+}
+function drawVortexBg(ctx, w, h, dt, build, mapYaw = 0) {
+  vortexTime += dt;
+  const t = vortexTime, buildA = Math.max(0.25, build), rot = mapYaw;
+  const pulse = (1 - vortexPulse.depth) + vortexPulse.depth * Math.sin(t * 0.5);   /* Menu stage: depth 0.1 */
+  const off = ensureVortexOff(w, h), ox = off.x, ow = off.W, oh = off.H;
+  const mcx = ow * 0.5, mcy = oh * 0.5, mR = Math.min(ow, oh) * 0.48;
+  const spr = ensureVortexSprites(), clouds = ensureVortexClouds();
+  ox.setTransform(1, 0, 0, 1, 0, 0);
+  ox.fillStyle = "#060302"; ox.fillRect(0, 0, ow, oh);
+  ox.globalAlpha = buildA;
+  const voidG = ox.createRadialGradient(mcx, mcy, mR * 0.06, mcx, mcy, mR * 1.2);
+  voidG.addColorStop(0, "rgb(42,22,10)"); voidG.addColorStop(0.4, "rgb(22,11,5)");
+  voidG.addColorStop(0.75, "rgb(12,6,3)"); voidG.addColorStop(1, "rgb(6,3,2)");
+  ox.fillStyle = voidG; ox.fillRect(0, 0, ow, oh);
+  ox.globalAlpha = 1;
+  for (const p of clouds) {
+    const a = p.a + rot, rr = p.r * mR;
+    const x = mcx + Math.cos(a) * rr, y = mcy + Math.sin(a) * rr * 0.64 + p.elev * mR;
+    const s = p.size * (mR / 340);
+    const img = p.tier === 2 ? spr.hot : p.tier === 1 ? spr.mid : spr.dark;
+    ox.save(); ox.translate(x, y); ox.rotate(a + 0.35);
+    ox.globalAlpha = (p.tier === 0 ? 0.24 : p.tier === 1 ? 0.16 : 0.12) * buildA;
+    ox.drawImage(img, -s, -s * p.stretch, s * 2, s * 2 * p.stretch);
+    ox.restore();
+  }
+  ox.globalAlpha = 0.55 * buildA;
+  const wash = ox.createRadialGradient(mcx, mcy, 0, mcx, mcy, mR * 0.32);
+  wash.addColorStop(0, "rgba(170,85,32,0.45)"); wash.addColorStop(0.5, "rgba(90,42,16,0.14)"); wash.addColorStop(1, "rgba(30,12,5,0)");
+  ox.fillStyle = wash; ox.beginPath(); ox.ellipse(mcx, mcy, mR * 0.36, mR * 0.2, 0, 0, Math.PI * 2); ox.fill();
+  ox.globalCompositeOperation = "lighter";
+  ox.globalAlpha = 0.28 * pulse * buildA;
+  const core = ox.createRadialGradient(mcx, mcy, 0, mcx, mcy, mR * 0.2);
+  core.addColorStop(0, "rgba(255,225,170,0.8)"); core.addColorStop(0.4, "rgba(255,145,55,0.32)"); core.addColorStop(1, "rgba(140,50,16,0)");
+  ox.fillStyle = core; ox.beginPath(); ox.ellipse(mcx, mcy, mR * 0.24, mR * 0.07, 0.04, 0, Math.PI * 2); ox.fill();
+  ox.globalAlpha = 0.22 * pulse * buildA;
+  const slit = ox.createRadialGradient(mcx, mcy, 0, mcx, mcy, mR * 0.1);
+  slit.addColorStop(0, "rgba(255,250,235,0.95)"); slit.addColorStop(0.5, "rgba(255,200,120,0.3)"); slit.addColorStop(1, "rgba(255,150,60,0)");
+  ox.fillStyle = slit; ox.beginPath(); ox.ellipse(mcx, mcy, mR * 0.13, mR * 0.028, 0.04, 0, Math.PI * 2); ox.fill();
+  ox.globalCompositeOperation = "source-over"; ox.globalAlpha = 1;
+  const vig = ox.createRadialGradient(mcx, mcy, mR * 0.35, mcx, mcy, mR * 1.25);
+  vig.addColorStop(0, "rgba(6,3,2,0)"); vig.addColorStop(0.6, "rgba(6,3,2,0.22)"); vig.addColorStop(1, "rgba(6,3,2,0.88)");
+  ox.fillStyle = vig; ox.fillRect(0, 0, ow, oh);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(off.c, 0, 0, w, h);
+}
+
+/* ---------- View: fixed Menu-stage framing (yaw 0.15, pitch 1.05) ----------
+   No star field, as on the Menu stage: from outside, the Foundation sees only the cluster's vague shape.
+   Real star positions are still projected, so the insertion point and contacts sit on actual systems. */
+const view = { yaw: 0.15, pitch: 1.05, w: 0, h: 0, ctx: null, t: 0 };
+/* ?t=1 skips the build-in (for screenshots and tuning); any 0..1 value opens at that point of it */
+let skipIntro = false;
+{ const qt = parseFloat(new URLSearchParams(location.search).get("t")); if (qt >= 0) { view.t = Math.min(1, qt); skipIntro = qt >= 1; } }
+const canvas = document.getElementById("map");
+let spotIndex = 0, near = [];
+
+function resize() {
+  const W = innerWidth, H = innerHeight;
+  canvas.width = W; canvas.height = H;               /* DPR capped at 1, as on the Menu stage */
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  view.w = W; view.h = H; view.ctx = canvas.getContext("2d");
+  project();
+  pickSpot();
+}
+function project() {
+  const { w, h, yaw, pitch } = view, G = galaxy;
+  const ct = Math.cos(pitch), st = Math.sin(pitch), ca = Math.cos(yaw), sa = Math.sin(yaw);
+  const scale = Math.min(w, h) * 0.5 / G.R, cx = w * 0.5, cy = h * 0.52;
+  for (let i = 0; i < G.n; i++) {
+    const X0 = G.x[i] - G.mx, Y0 = G.y[i] - G.my, Z0 = G.z[i] - G.mz;
+    const rx = X0 * ca - Y0 * sa, ry = X0 * sa + Y0 * ca;
+    G.sx[i] = cx + rx * scale;
+    G.sy[i] = cy + (ry * ct - Z0 * st) * scale;
+  }
+}
+/* The insertion point: one real system nearest SPOT. Also lists the systems around it, nearest first. */
+function pickSpot() {
+  const G = galaxy, tx = SPOT[0] * view.w, ty = SPOT[1] * view.h;
+  let bd = Infinity;
+  for (let i = 0; i < G.n; i++) {
+    const d = (G.sx[i] - tx) ** 2 + (G.sy[i] - ty) ** 2;
+    if (d < bd) { bd = d; spotIndex = i; }
+  }
+  const x = G.sx[spotIndex], y = G.sy[spotIndex], list = [];
+  for (let i = 0; i < G.n; i++) {
+    const d = Math.hypot(G.sx[i] - x, G.sy[i] - y);
+    if (i !== spotIndex && d > 16 && d < 110) list.push([d, i]);
+  }
+  near = list.sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+}
+
+/* ---------- Mode list (DOM) ---------- */
+const layer = document.getElementById("callouts");
+const head = layer.querySelector(".listhead");
+let selected = null, hovered = null;
+MODES.forEach((m, i) => {
+  const el = document.createElement("div");
+  el.className = "callout";
+  el.style.setProperty("--d", (0.5 + i * 0.18) + "s");
+  el.innerHTML = `
+    <button class="pick" type="button" aria-pressed="false">
+      <span class="title">${m.title}</span>
+      <span class="desc">${m.desc}</span>
+    </button>
+    <button class="insert" type="button" tabindex="-1">Insert</button>`;
+  const pick = el.querySelector(".pick");
+  pick.addEventListener("click", () => select(m));
+  el.addEventListener("pointerenter", () => { hovered = m; });
+  el.addEventListener("pointerleave", () => { if (hovered === m) hovered = null; });
+  pick.addEventListener("focus", () => { hovered = m; });
+  pick.addEventListener("blur", () => { if (hovered === m) hovered = null; });
+  el.querySelector(".insert").addEventListener("click", () => {
+    document.querySelector(".feed b").textContent = ` · inserting · ${m.title}`;
+  });
+  layer.appendChild(el);
+  m.el = el;
+});
+function select(m) {
+  selected = selected === m ? null : m;
+  document.body.classList.toggle("has-sel", !!selected);
+  for (const n of MODES) {
+    const on = n === selected;
+    n.el.classList.toggle("sel", on);
+    n.el.querySelector(".pick").setAttribute("aria-pressed", on);
+    n.el.querySelector(".insert").tabIndex = on ? 0 : -1;
+  }
+}
+addEventListener("keydown", (e) => { if (e.key === "Escape" && selected) select(selected); });
+canvas.addEventListener("click", () => { if (selected) select(selected); });
+
+/* ---------- Draw ---------- */
+const IVORY = "241,232,208", RED = "214,69,58", AMBER = "212,160,90";
+const ease = (a, b, t) => t <= a ? 0 : t >= b ? 1 : ((u) => u * u * (3 - 2 * u))((t - a) / (b - a));
+const isHot = (m) => m === selected || m === hovered;
+const titleMid = (el) => { const t = el.querySelector(".title"); return t.offsetTop + t.offsetHeight / 2; };
+
+function dot(ctx, x, y, r, rgb, a) {
+  ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb})`;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+function mapLabel(ctx, text, x, y, rgb, a) {
+  ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb})`; ctx.textAlign = "center";
+  ctx.font = '9px "Disket Mono", ui-monospace'; ctx.fillText(text.toUpperCase(), x, y);
+  ctx.textAlign = "left";
+}
+/* Square reticle: four corner brackets that close in on the point as the screen builds */
+function reticle(ctx, x, y, a, rgb) {
+  const s = 14 + (1 - a) * 24, c = 6;
+  ctx.strokeStyle = `rgb(${rgb})`; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.9 * a;
+  ctx.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const cx = x + sx * s, cy = y + sy * s;
+    ctx.moveTo(cx, cy - sy * c); ctx.lineTo(cx, cy); ctx.lineTo(cx - sx * c, cy);
+  }
+  ctx.stroke();
+  dot(ctx, x, y, 1.8, rgb, a);
+}
+
+/* Around the point, the map shows what the hovered or selected mode means */
+const pv = { mode: null, a: 0 };
+function drawPreview(ctx, x, y, dt, a) {
+  const T = performance.now() / 1000, focus = selected || hovered, G = galaxy;
+  if (focus !== pv.mode) { pv.a -= dt * 6; if (pv.a <= 0) { pv.a = 0; pv.mode = focus; } }
+  else pv.a = Math.min(1, pv.a + dt * 3);
+  const id = pv.mode && pv.mode.id, k = pv.a, rgb = selected && pv.mode === selected ? RED : IVORY;
+  if (id === "alone") {
+    mapLabel(ctx, "No contact in range", x, y + 64, rgb, 0.7 * k);
+  } else if (id === "strangers") {
+    near.filter((_, j) => j % 2 === 0).slice(0, 9).forEach((i, j) => {
+      dot(ctx, G.sx[i], G.sy[i], 2.2, IVORY, (0.55 + 0.35 * Math.sin(T * 3 + j * 1.7)) * k);
+    });
+    mapLabel(ctx, "Unknown contacts", x, y + 64, rgb, 0.7 * k);
+  } else if (id === "friends") {
+    near.slice(0, 3).forEach((i) => {
+      ctx.strokeStyle = `rgb(${AMBER})`; ctx.lineWidth = 1; ctx.globalAlpha = 0.6 * k;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(G.sx[i], G.sy[i]); ctx.stroke();
+      dot(ctx, G.sx[i], G.sy[i], 2, AMBER, k);
+    });
+    mapLabel(ctx, "Linked contacts", x, y + 64, rgb, 0.7 * k);
+  }
+}
+
+/* ---------- Settings (debug panel: DBG button, D key, or ?debug) ---------- */
+/* Defaults = the look tuned in the debug panel, last saved 2026-12-03 */
+const DEFAULTS = {
+  enabled: true, algo: "fs", serpentine: true, px: 2, levels: 3, intensity: 0.65,
+  gain: 1.6, contrast: 1.05, black: 0, noise: 15, noiseLive: true, noiseFps: 0.2,
+  palette: "warm", c0: "#060302", c1: "#96501c", c2: "#ffe6ba",
+  gap: 0, freeze: false, fps: 30, pulseSpeed: 0, pulseDepth: 0.13,   /* speed 0 = still: Floyd–Steinberg crawls under any change */
+  reveal: true, revealPx: 14, revealDur: 1.6,
+  lineAlpha: 0.6, listGap: 150, scrim: 0,
+  gExposure: 0.65, gContrast: 1.3, gSaturation: 1.6, gHue: 9, gTint: "#d4a05a", gTintMode: "color", gTintAmt: 0, gOpacity: 1,
+};
+const STORE = "insertion-settings-v2";
+/* Merge only keys that exist in DEFAULTS with the same type, so a stale or hand-edited value can't break the page */
+const cleanSettings = (o) => {
+  const out = {};
+  if (o && typeof o === "object") for (const k of Object.keys(DEFAULTS)) if (typeof o[k] === typeof DEFAULTS[k]) out[k] = o[k];
+  return out;
+};
+const cfg = (() => {
+  let c = { ...DEFAULTS };
+  try { c = { ...c, ...cleanSettings(JSON.parse(localStorage.getItem(STORE) || "{}")) }; } catch {}
+  try { const q = new URLSearchParams(location.search).get("cfg"); if (q) c = { ...c, ...cleanSettings(JSON.parse(q)) }; } catch {}
+  return c;
+})();
+const rate = (v) => v >= 1 ? `${+v.toFixed(v < 10 ? 1 : 0)} fps` : `every ${+(1 / v).toFixed(1)} s`;
+const SCHEMA = [
+  { h: "Dither", sub: "galaxy only" },
+  { k: "enabled", t: "check", l: "Enabled" },
+  { k: "algo", t: "select", l: "Algorithm", o: [["fs", "Floyd–Steinberg"], ["atkinson", "Atkinson"], ["bayer4", "Bayer 4×4"], ["bayer8", "Bayer 8×8"]] },
+  { k: "serpentine", t: "check", l: "Serpentine scan", when: () => !cfg.algo.startsWith("bayer") },
+  { k: "px", t: "range", l: "Pixel size", min: 1, max: 12, step: 1, f: (v) => v + "px" },
+  { k: "levels", t: "range", l: "Levels", min: 2, max: 16, step: 1 },
+  { k: "intensity", t: "range", l: "Strength", min: 0, max: 1.5, step: 0.05, f: (v) => v.toFixed(2) },
+  { h: "Tone" },
+  { k: "gain", t: "range", l: "Gain", min: 0.5, max: 4, step: 0.05, f: (v) => v.toFixed(2) + "×" },
+  { k: "contrast", t: "range", l: "Contrast", min: 0.5, max: 2.5, step: 0.05, f: (v) => v.toFixed(2) },
+  { k: "black", t: "range", l: "Black point", min: 0, max: 0.4, step: 0.01, f: (v) => v.toFixed(2) },
+  { k: "noise", t: "range", l: "Noise", min: 0, max: 80, step: 1 },
+  { k: "noiseLive", t: "check", l: "Animate noise", when: () => cfg.noise > 0 },
+  { k: "noiseFps", t: "range", log: true, l: "Noise speed", min: 0.1, max: 60, f: rate, when: () => cfg.noise > 0 && cfg.noiseLive },
+  { h: "Palette" },
+  { k: "palette", t: "select", l: "Palette", o: [["warm", "Warm ramp"], ["amber", "Amber"], ["ivory", "Ivory"], ["custom", "Custom ramp"], ["rgb", "RGB per channel"]] },
+  { k: "c0", t: "color", l: "Dark", when: () => cfg.palette === "custom" },
+  { k: "c1", t: "color", l: "Mid", when: () => cfg.palette === "custom" },
+  { k: "c2", t: "color", l: "Light", when: () => cfg.palette === "custom" },
+  { h: "Grade", sub: "post-dither" },
+  { k: "gExposure", t: "range", l: "Exposure", min: 0, max: 3, step: 0.05, f: (v) => v.toFixed(2) + "×" },
+  { k: "gContrast", t: "range", l: "Contrast", min: 0, max: 3, step: 0.05, f: (v) => v.toFixed(2) },
+  { k: "gSaturation", t: "range", l: "Saturation", min: 0, max: 3, step: 0.05, f: (v) => v.toFixed(2) },
+  { k: "gHue", t: "range", l: "Hue", min: -180, max: 180, step: 1, f: (v) => (v > 0 ? "+" : "") + v + "°" },
+  { k: "gTint", t: "color", l: "Tint" },
+  { k: "gTintMode", t: "select", l: "Tint blend", o: [["color", "Color"], ["multiply", "Multiply"], ["screen", "Screen"], ["overlay", "Overlay"], ["soft-light", "Soft light"]] },
+  { k: "gTintAmt", t: "range", l: "Tint amount", min: 0, max: 1, step: 0.05, f: (v) => Math.round(v * 100) + "%" },
+  { k: "gOpacity", t: "range", l: "Opacity", min: 0, max: 1, step: 0.05, f: (v) => Math.round(v * 100) + "%" },
+  { h: "Pixels" },
+  { k: "gap", t: "range", l: "Pixel gap", min: 0, max: 0.6, step: 0.05, f: (v) => Math.round(v * 100) + "%" },
+  { h: "Animation", sub: "galaxy pulse" },
+  { k: "freeze", t: "check", l: "Freeze" },
+  { k: "pulseSpeed", t: "range", l: "Pulse speed", min: 0, max: 4, step: 0.05, f: (v) => v.toFixed(2) + "×", when: () => !cfg.freeze },
+  { k: "pulseDepth", t: "range", l: "Pulse depth", min: 0, max: 0.4, step: 0.01, f: (v) => Math.round(v * 100) + "%", when: () => !cfg.freeze },
+  { k: "fps", t: "range", log: true, l: "Dither fps", min: 0.1, max: 60, f: rate, when: () => !cfg.freeze },
+  { h: "Reveal", sub: "on load · Replay" },
+  { k: "reveal", t: "check", l: "Coarse → fine" },
+  { k: "revealPx", t: "range", l: "Start pixel", min: 2, max: 32, step: 1, f: (v) => v + "px", when: () => cfg.reveal },
+  { k: "revealDur", t: "range", l: "Duration", min: 0.3, max: 6, step: 0.1, f: (v) => v.toFixed(1) + "s", when: () => cfg.reveal },
+  { h: "Overlay" },
+  { k: "lineAlpha", t: "range", l: "Line + rule", min: 0, max: 1, step: 0.05, f: (v) => Math.round(v * 100) + "%" },
+  { k: "listGap", t: "range", l: "List offset", min: 60, max: 360, step: 5, f: (v) => v + "px" },
+  { k: "scrim", t: "range", l: "List backing", min: 0, max: 0.9, step: 0.05, f: (v) => Math.round(v * 100) + "%" },
+];
+
+/* List: right of the point (cfg.listGap), the middle mode level with the point.
+   Returns the header rule's start (where the line lands) and the list's bounds (for the backing). */
+function placeList(x, y) {
+  const left = x + cfg.listGap, gap = 30, hs = MODES.map((m) => m.el.offsetHeight);
+  let top = y - (hs[0] + gap + titleMid(MODES[1].el));
+  const textW = Math.max(...MODES.map((m) => m.el.querySelector(".pick").offsetWidth));
+  head.style.width = textW + "px";   /* the rule ends where the longest line ends */
+  const headTop = Math.round(top - head.offsetHeight - 18);
+  head.style.transform = `translate(${Math.round(left)}px, ${headTop}px)`;
+  head.style.visibility = "visible";
+  head.style.borderBottomColor = `rgba(${IVORY},${cfg.lineAlpha})`;
+  let right = left + head.offsetWidth;
+  MODES.forEach((m, i) => {
+    m.el.style.visibility = "";
+    m.el.classList.toggle("hot", isHot(m) && m !== selected);
+    m.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    right = Math.max(right, left + m.el.offsetWidth);
+    top += hs[i] + gap;
+  });
+  return { rx: Math.round(left), ry: headTop + head.offsetHeight - 0.5, box: [left, headTop, right, top - gap] };
+}
+
+/* Line from the reticle's top-right corner to the start of the "Insertion point" rule, drawn in as the list appears */
+function connector(ctx, x, y, rx, ry) {
+  const k = ease(0.3, 0.6, view.t), s = 14;
+  if (k <= 0 || cfg.lineAlpha <= 0) return;
+  const x0 = x + s + 3, y0 = y - s - 3;
+  ctx.strokeStyle = `rgb(${IVORY})`; ctx.lineWidth = 1; ctx.globalAlpha = cfg.lineAlpha;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + (rx - x0) * k, y0 + (ry - y0) * k); ctx.stroke();
+}
+
+/* Dark backing behind the list, feathered at the edges, so text reads over the dither */
+function scrim(ctx, box) {
+  if (cfg.scrim <= 0) return;
+  const [l, t, r, b] = box, pad = 36, f = 48;
+  const x0 = l - pad, y0 = t - pad, x1 = r + pad, y1 = b + pad;
+  ctx.save();
+  ctx.globalAlpha = cfg.scrim * ease(0.3, 0.6, view.t);
+  ctx.filter = `blur(${f / 2}px)`;
+  ctx.fillStyle = "rgb(6,3,2)";
+  ctx.fillRect(x0 + f / 2, y0 + f / 2, x1 - x0 - f, y1 - y0 - f);
+  ctx.restore();
+}
+
+/* ---------- Dither (galaxy image only) ----------
+   Error diffusion (Floyd–Steinberg, ported from the Menu stage; Atkinson) or ordered (Bayer).
+   The galaxy renders at 1/pixel-size resolution, is dithered, then scaled up with no smoothing. */
+const dbuf = { off: null, buf: null, noise: null, noiseOff: 0, lastNoise: -1, gap: null, gapKey: "", revealT: skipIntro ? 1e3 : 0,
+               lastDither: -1, key: "" };
+
+/* Bayer threshold matrices, flattened, values in (0,1) */
+const bayer = (n) => {
+  let m = [[0]];
+  while (m.length < n) {
+    const s = m.length, o = [];
+    for (let y = 0; y < s * 2; y++) { o.push([]); for (let x = 0; x < s * 2; x++) {
+      o[y].push(m[y % s][x % s] * 4 + [[0, 2], [3, 1]][(y / s) | 0][(x / s) | 0]);
+    } }
+    m = o;
+  }
+  return Float32Array.from(m.flat(), (v) => (v + 0.5) / (n * n));
+};
+const BAYER = { bayer4: { n: 4, m: bayer(4) }, bayer8: { n: 8, m: bayer(8) } };
+
+/* Lookup tables, rebuilt only when their settings change: tone curve (0..255 in → 0..255 out, unclamped) and palette (256 × RGB) */
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const PALETTES = {
+  warm:  () => [[6, 3, 2], [58, 28, 10], [150, 78, 28], [232, 150, 70], [255, 230, 186]],
+  amber: () => [[4, 2, 1], [212, 160, 90]],
+  ivory: () => [[0, 0, 0], [239, 230, 208]],
+  custom: () => [hex(cfg.c0), hex(cfg.c1), hex(cfg.c2)],
+};
+const LUT = { tone: new Float32Array(256), toneKey: "", pal: new Uint8ClampedArray(256 * 3), palKey: "" };
+function buildLUTs() {
+  const tk = cfg.gain + "|" + cfg.contrast + "|" + cfg.black;
+  if (tk !== LUT.toneKey) {
+    for (let v = 0; v < 256; v++) {
+      let u = (v * cfg.gain) / 255;
+      u = (u - 0.5) * cfg.contrast + 0.5;
+      u = (u - cfg.black) / Math.max(0.01, 1 - cfg.black);
+      LUT.tone[v] = u * 255;
+    }
+    LUT.toneKey = tk;
+  }
+  const pk = cfg.palette + cfg.c0 + cfg.c1 + cfg.c2;
+  if (pk !== LUT.palKey) {
+    const stops = (PALETTES[cfg.palette] || PALETTES.warm)();
+    for (let v = 0; v < 256; v++) {
+      const f = (v / 255) * (stops.length - 1), i = Math.min(stops.length - 2, f | 0), t = f - i, a = stops[i], b = stops[i + 1];
+      LUT.pal[v * 3] = a[0] + (b[0] - a[0]) * t; LUT.pal[v * 3 + 1] = a[1] + (b[1] - a[1]) * t; LUT.pal[v * 3 + 2] = a[2] + (b[2] - a[2]) * t;
+    }
+    LUT.palKey = pk;
+  }
+}
+/* Noise: one precomputed field of (-0.5..0.5); "animate" just slides it by a random offset each dither */
+function noiseField(n) {
+  if (!dbuf.noise || dbuf.noise.length < n) {
+    dbuf.noise = new Float32Array(n * 2);
+    let s = 0x9e3779b9;
+    for (let i = 0; i < dbuf.noise.length; i++) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; dbuf.noise[i] = ((s >>> 0) / 4294967296) - 0.5; }
+  }
+  return dbuf.noise;
+}
+
+/* Quantisers — one tight loop per algorithm (no per-pixel allocation or kernel lookups) */
+function quantFS(b, o, W, H, L, step, k, serp) {
+  const top = L - 1;
+  for (let y = 0; y < H; y++) {
+    const rev = serp && (y & 1), d = rev ? -1 : 1, row = o + y * W, nxt = row + W, more = y + 1 < H;
+    for (let c = 0, x = rev ? W - 1 : 0; c < W; c++, x += d) {
+      const i = row + x, old = b[i];
+      let q = Math.round(old / step); q = q < 0 ? 0 : q > top ? top : q;
+      const neu = q * step; b[i] = neu;
+      const e = (old - neu) * k, xf = x + d, xb = x - d;
+      const fOK = xf >= 0 && xf < W, bOK = xb >= 0 && xb < W;
+      if (fOK) b[i + d] += e * 0.4375;
+      if (more) { const j = nxt + x; if (bOK) b[j - d] += e * 0.1875; b[j] += e * 0.3125; if (fOK) b[j + d] += e * 0.0625; }
+    }
+  }
+}
+function quantAtkinson(b, o, W, H, L, step, k, serp) {
+  const top = L - 1;
+  for (let y = 0; y < H; y++) {
+    const rev = serp && (y & 1), d = rev ? -1 : 1, row = o + y * W, n1 = row + W, n2 = n1 + W, m1 = y + 1 < H, m2 = y + 2 < H;
+    for (let c = 0, x = rev ? W - 1 : 0; c < W; c++, x += d) {
+      const i = row + x, old = b[i];
+      let q = Math.round(old / step); q = q < 0 ? 0 : q > top ? top : q;
+      const neu = q * step; b[i] = neu;
+      const e = (old - neu) * k * 0.125, x1 = x + d, x2 = x + 2 * d, xb = x - d;
+      const ok1 = x1 >= 0 && x1 < W, ok2 = x2 >= 0 && x2 < W, okb = xb >= 0 && xb < W;
+      if (ok1) b[i + d] += e;
+      if (ok2) b[i + 2 * d] += e;
+      if (m1) { const j = n1 + x; if (okb) b[j - d] += e; b[j] += e; if (ok1) b[j + d] += e; }
+      if (m2) b[n2 + x] += e;
+    }
+  }
+}
+function quantBayer(b, o, W, H, L, step, k, bay) {
+  const top = L - 1, n = bay.n, m = bay.m;
+  for (let y = 0; y < H; y++) {
+    const row = o + y * W, mr = (y % n) * n;
+    for (let x = 0; x < W; x++) {
+      const i = row + x, th = 0.5 + (m[mr + (x % n)] - 0.5) * k;
+      let q = Math.floor(b[i] / step + th); q = q < 0 ? 0 : q > top ? top : q;
+      b[i] = q * step;
+    }
+  }
+}
+function quantise(b, o, W, H, L) {
+  const step = 255 / (L - 1), k = cfg.intensity, bay = BAYER[cfg.algo];
+  if (bay) quantBayer(b, o, W, H, L, step, k, bay);
+  else if (cfg.algo === "atkinson") quantAtkinson(b, o, W, H, L, step, k, cfg.serpentine);
+  else quantFS(b, o, W, H, L, step, k, cfg.serpentine);
+}
+function ditherImage(img, levels) {
+  const { data, width: W, height: H } = img, n = W * H;
+  buildLUTs();
+  const T = LUT.tone, P = LUT.pal;
+  const amp = cfg.noise, nz = amp > 0 ? noiseField(n) : null, off = nz && cfg.noiseLive ? dbuf.noiseOff % n : 0;
+  if (!dbuf.buf || dbuf.buf.length < n * 3) dbuf.buf = new Float32Array(n * 3);
+  const b = dbuf.buf;
+  if (cfg.palette === "rgb") {
+    for (let i = 0, p = 0; p < n; i += 4, p++) {
+      const z = nz ? nz[p + off] * amp : 0;
+      b[p] = T[data[i]] + z; b[n + p] = T[data[i + 1]] + z; b[2 * n + p] = T[data[i + 2]] + z;
+    }
+    quantise(b, 0, W, H, levels); quantise(b, n, W, H, levels); quantise(b, 2 * n, W, H, levels);
+    for (let i = 0, p = 0; p < n; i += 4, p++) { data[i] = b[p]; data[i + 1] = b[n + p]; data[i + 2] = b[2 * n + p]; data[i + 3] = 255; }
+    return;
+  }
+  for (let i = 0, p = 0; p < n; i += 4, p++) {
+    const l = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;   /* integer luma */
+    b[p] = T[l] + (nz ? nz[p + off] * amp : 0);
+  }
+  quantise(b, 0, W, H, levels);
+  for (let i = 0, p = 0; p < n; i += 4, p++) {
+    let v = b[p] + 0.5 | 0; v = v < 0 ? 0 : v > 255 ? 255 : v;
+    const c = v * 3; data[i] = P[c]; data[i + 1] = P[c + 1]; data[i + 2] = P[c + 2]; data[i + 3] = 255;
+  }
+}
+function gapPattern(ctx, px) {
+  const key = px + ":" + cfg.gap;
+  if (dbuf.gapKey !== key) {
+    const c = document.createElement("canvas"); c.width = c.height = px;
+    const x = c.getContext("2d"), g = Math.max(1, Math.round(px * cfg.gap));
+    x.fillStyle = "rgb(2,1,1)"; x.fillRect(px - g, 0, g, px); x.fillRect(0, px - g, px, g);
+    dbuf.gap = ctx.createPattern(c, "repeat"); dbuf.gapKey = key;
+  }
+  return dbuf.gap;
+}
+/* Grade: applied to the galaxy layer only, after dithering (filters run on the GPU when the image is drawn) */
+function gradeFilter() {
+  const f = [];
+  if (cfg.gExposure !== 1) f.push(`brightness(${cfg.gExposure})`);
+  if (cfg.gContrast !== 1) f.push(`contrast(${cfg.gContrast})`);
+  if (cfg.gSaturation !== 1) f.push(`saturate(${cfg.gSaturation})`);
+  if (cfg.gHue) f.push(`hue-rotate(${cfg.gHue}deg)`);
+  return f.length ? f.join(" ") : "none";
+}
+function gradeOverlays(ctx) {
+  ctx.save();
+  if (cfg.gTintAmt > 0) {
+    ctx.globalCompositeOperation = cfg.gTintMode; ctx.globalAlpha = cfg.gTintAmt;
+    ctx.fillStyle = cfg.gTint; ctx.fillRect(0, 0, view.w, view.h);
+  }
+  if (cfg.gOpacity < 1) {
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1 - cfg.gOpacity;
+    ctx.fillStyle = "rgb(2,2,2)"; ctx.fillRect(0, 0, view.w, view.h);
+  }
+  ctx.restore();
+}
+function drawGalaxy(ctx, dt) {
+  const build = ease(0, 0.55, view.t), speed = cfg.freeze ? 0 : cfg.pulseSpeed, vdt = dt * speed;
+  vortexPulse.depth = cfg.pulseDepth;
+  if (!cfg.enabled) {
+    ctx.filter = gradeFilter(); drawVortexBg(ctx, view.w, view.h, vdt, build, view.yaw); ctx.filter = "none";
+    gradeOverlays(ctx); return;
+  }
+  /* reveal: pixel size and levels go coarse → target over revealDur */
+  dbuf.revealT += dt;
+  const r = cfg.reveal ? ease(0, 1, dbuf.revealT / cfg.revealDur) : 1;
+  const px = Math.max(1, Math.round(cfg.revealPx + (cfg.px - cfg.revealPx) * r));
+  const levels = Math.max(2, Math.round(2 + (cfg.levels - 2) * r));
+  const dw = Math.ceil(view.w / px), dh = Math.ceil(view.h / px);
+  /* The galaxy changes slowly, so it is re-dithered at cfg.fps, not every frame.
+     When frozen and nothing changed (settings, size, reveal, build-in), the last dither is reused as is. */
+  const now = performance.now() / 1000;
+  const key = JSON.stringify(cfg) + dw + "x" + dh + "|" + levels + "|" + build.toFixed(3);
+  /* animated noise has its own clock (Noise speed), independent of the pulse's Dither fps */
+  let noiseTick = false;
+  if (cfg.noise > 0 && cfg.noiseLive && now - dbuf.lastNoise >= 1 / cfg.noiseFps - 1e-4) {
+    dbuf.noiseOff = (Math.random() * 1e9) | 0; noiseTick = true;
+    dbuf.lastNoise = Math.max(dbuf.lastNoise + 1 / cfg.noiseFps, now - 1 / cfg.noiseFps);   /* keeps the average rate, not snapped to frames */
+  }
+  const stale = key !== dbuf.key || !dbuf.off || noiseTick || (speed > 0 && cfg.pulseDepth > 0 && now - dbuf.lastDither >= 1 / cfg.fps);
+  if (stale) {
+    if (!dbuf.off || dbuf.off.width !== dw || dbuf.off.height !== dh) {
+      dbuf.off = document.createElement("canvas"); dbuf.off.width = dw; dbuf.off.height = dh;
+    }
+    const ox = dbuf.off.getContext("2d", { willReadFrequently: true });
+    drawVortexBg(ox, dw, dh, dbuf.lastDither < 0 ? 0 : (now - dbuf.lastDither) * speed, build, view.yaw);
+    const img = ox.getImageData(0, 0, dw, dh);
+    const t0 = performance.now();
+    ditherImage(img, levels);
+    dbuf.ms = performance.now() - t0;
+    ox.putImageData(img, 0, 0);
+    dbuf.lastDither = now; dbuf.key = key; dbuf.px = px;
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.filter = gradeFilter();
+  ctx.drawImage(dbuf.off, 0, 0, dbuf.off.width * dbuf.px, dbuf.off.height * dbuf.px);
+  ctx.filter = "none";
+  ctx.imageSmoothingEnabled = true;
+  gradeOverlays(ctx);
+  if (cfg.gap > 0 && dbuf.px >= 3) { ctx.fillStyle = gapPattern(ctx, dbuf.px); ctx.fillRect(0, 0, view.w, view.h); }
+}
+
+/* ---------- Debug panel, built from SCHEMA ---------- */
+{
+  const root = document.getElementById("debug"), fab = document.getElementById("debug-fab");
+  const fields = document.getElementById("dbg-fields"), $ = (id) => document.getElementById(id);
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch {} };
+  const rows = [];
+  for (const f of SCHEMA) {
+    if (f.h) {
+      const d = document.createElement("div"); d.className = "dbg-h";
+      d.innerHTML = `${f.h}${f.sub ? `<span>${f.sub}</span>` : ""}`; fields.appendChild(d); continue;
+    }
+    const lab = document.createElement("label");
+    let input, val;
+    if (f.t === "check") {
+      lab.className = "row check-row"; lab.innerHTML = `${f.l}<input type="checkbox"><span></span>`;
+      input = lab.querySelector("input");
+      input.style.justifySelf = "start";
+      input.addEventListener("change", () => { cfg[f.k] = input.checked; save(); refresh(); });
+    } else if (f.t === "select") {
+      lab.className = "row"; lab.innerHTML = `${f.l}<select>${f.o.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select><span></span>`;
+      input = lab.querySelector("select");
+      input.addEventListener("change", () => { const v = input.value; cfg[f.k] = v !== "" && !isNaN(+v) ? +v : v; save(); refresh(); });
+    } else if (f.t === "color") {
+      lab.className = "row"; lab.innerHTML = `${f.l}<input type="color"><span></span>`;
+      input = lab.querySelector("input");
+      input.addEventListener("input", () => { cfg[f.k] = input.value; save(); });
+    } else {
+      const attrs = f.log ? `min="0" max="1000" step="1"` : `min="${f.min}" max="${f.max}" step="${f.step}"`;
+      lab.className = "row"; lab.innerHTML = `${f.l}<input type="range" ${attrs}><span class="val"></span>`;
+      input = lab.querySelector("input"); val = lab.querySelector(".val");
+      input.addEventListener("input", () => {
+        cfg[f.k] = f.log ? +(f.min * Math.pow(f.max / f.min, input.value / 1000)).toPrecision(2) : +input.value;
+        val.textContent = (f.f || String)(cfg[f.k]); save(); refresh();
+      });
+    }
+    fields.appendChild(lab);
+    rows.push({ f, lab, input, val });
+  }
+  function sync() {
+    for (const { f, input, val } of rows) {
+      if (f.t === "check") input.checked = !!cfg[f.k];
+      else if (f.log) input.value = Math.round(1000 * Math.log(cfg[f.k] / f.min) / Math.log(f.max / f.min));
+      else input.value = cfg[f.k];
+      if (val) val.textContent = (f.f || String)(cfg[f.k]);
+    }
+    refresh();
+  }
+  function refresh() { for (const { f, lab } of rows) lab.classList.toggle("off", !!f.when && !f.when()); }
+  const toggle = (open) => { root.classList.toggle("open", open); fab.setAttribute("aria-expanded", open); };
+  fab.addEventListener("click", () => toggle(!root.classList.contains("open")));
+  $("d-close").addEventListener("click", () => toggle(false));
+  $("d-reset").addEventListener("click", () => {
+    for (const k of Object.keys(cfg)) if (!(k in DEFAULTS)) delete cfg[k];
+    Object.assign(cfg, DEFAULTS); sync(); save();
+  });
+  $("d-replay").addEventListener("click", () => { view.t = 0; dbuf.revealT = 0; });
+  $("d-copy").addEventListener("click", (e) => {
+    const json = JSON.stringify(cfg);
+    if (!navigator.clipboard) { prompt("Settings", json); return; }
+    navigator.clipboard.writeText(json).then(() => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1200); }, () => prompt("Settings", json));
+  });
+  addEventListener("keydown", (e) => {
+    if ((e.key === "d" || e.key === "D") && !e.target.closest?.("input, select")) toggle(!root.classList.contains("open"));
+  });
+  sync();
+  /* live readout: dither time per pass and the dithered resolution */
+  setInterval(() => {
+    if (!root.classList.contains("open")) return;
+    $("d-cost").textContent = !cfg.enabled ? "dither off"
+      : `${(dbuf.ms || 0).toFixed(1)} ms / dither · ${dbuf.off ? dbuf.off.width + "×" + dbuf.off.height : "—"}`;
+  }, 400);
+  if (new URLSearchParams(location.search).has("debug")) toggle(true);   /* ?debug opens the panel, as on the site */
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  view.t = Math.min(1, view.t + dt / 2.6);
+  const ctx = view.ctx, a = ease(0.15, 0.6, view.t);
+  drawGalaxy(ctx, dt);
+  const x = galaxy.sx[spotIndex], y = galaxy.sy[spotIndex];
+  if (view.t < 0.15) {
+    MODES.forEach((m) => { m.el.style.visibility = "hidden"; });
+    head.style.visibility = "hidden";
+  } else {
+    const { rx, ry, box } = placeList(x, y);
+    scrim(ctx, box);
+    ctx.save();
+    drawPreview(ctx, x, y, dt, a);
+    connector(ctx, x, y, rx, ry);
+    reticle(ctx, x, y, a, selected ? RED : IVORY);
+    ctx.restore();
+  }
+  requestAnimationFrame(frame);
+}
+
+addEventListener("resize", resize);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
